@@ -984,6 +984,18 @@ Antes de excluir um host do escopo por parecer não ter tráfego real, confirmar
 
 ## Pendências conhecidas
 
+### Redirect HTTP→HTTPS via `http-to-https` aponta pra porta interna 9443, não a 443 pública (descoberto 2026-09-08, validação pós-flip multichannel-api)
+
+**O que acontece:** qualquer host com a annotation `k8s.apisix.apache.org/http-to-https: "true"` (gerada automaticamente pelo chart quando `ssl-redirect`/`force-ssl-redirect` está declarado, ou aplicada manualmente) responde a requests HTTP puro com `301 Moved Permanently`, mas o header `Location` aponta pra `https://<host>:9443/` em vez de `https://<host>/` (porta 443 implícita). `9443` é o `containerPort` interno do pod do APISIX (`rd-helm/values/apisix-gateway/k8s/staging-234557/infra/values.yaml`), não a porta que o ILB/ALB expõe externamente — nenhum client real consegue completar esse redirect, porque só as portas 80/443 existem nos forwarding rules (`domains/sre/staging-234557/internal-lb.tf`).
+
+**Escopo:** achado testando `automation-event-based-engine.staging.rdops.systems` (host antigo, flipado desde o PR #11573, considerado "100% validado" há meses) com o mesmo bug — **não é regressão de nenhum flip recente, é sistêmico e afeta todo host com esse annotation no caminho ILB desde sempre**. Levantamento rápido mostra a annotation presente em mais de 100 `-gw` no cluster (`kubectl get ingress -A -o json`, filtrando por `k8s.apisix.apache.org/http-to-https: "true"`); não foi feito o levantamento fino de quais são ILB vs ALB (o caminho ALB nem tem listener HTTP:80, ver pendência de `email` lote 2, então não é afetado por este bug específico).
+
+**Por que passou despercebido até agora:** o checklist de validação de flip sempre testou os paths reais via HTTPS (que funciona normalmente), nunca o comportamento de HTTP puro. Só apareceu agora porque testei explicitamente o redirect HTTP→HTTPS do `multichannel-api` depois do flip.
+
+**Causa raiz provável:** o plugin gerado pela annotation (`redirect`/`http-to-https` no APISIX IC) provavelmente deriva a porta do redirect a partir do listener local (`ngx.var.server_port` ou config equivalente do `node_listen`/`ssl.listen` do próprio pod, 9443), sem noção da porta pública que o ILB/ALB expõe na frente. Não investigado a fundo ainda — correção provável envolve configurar a porta certa no plugin (se o schema permitir) ou um mecanismo global, mesma categoria de fix já feito pro `real-ip` (PR rd-helm#212).
+
+**Não bloqueou o flip do `multichannel-api`:** mesmo estado de +100 hosts já em produção há meses, sem reclamação registrada (tráfego real provavelmente sempre inicia em HTTPS direto, não em HTTP puro, para hosts internos). Registrar como item de infra pendente, não resolver ad-hoc por host.
+
 ### HSTS e X-Robots-Tag ausentes em toda resposta do APISIX (descoberto 2026-07-02, validação pós-flip accounts-auth)
 
 **O que falta:** comparando a mesma requisição (mesmo path, mesmo body, mesmo resultado) entre NGINX e APISIX nos 5 hosts do PR #11633, o corpo e o status vêm idênticos, mas **2 headers somem** na resposta do APISIX:
