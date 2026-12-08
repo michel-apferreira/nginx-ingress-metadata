@@ -1,6 +1,28 @@
 # Contexto do projeto — nginx-ingress-metadata
 
-## ⚠️⚠️ ATUALIZAÇÃO MAIS RECENTE, 2026-10-20 (ALB e ILB de produção no ar, levantamento do Cloud Armor feito). RETOMAR DAQUI
+## ⚠️⚠️ ATUALIZAÇÃO MAIS RECENTE, 2026-12-08 (APISIX no rd-middleware-prd-01 e toolbelt virado). RETOMAR DAQUI
+
+- **toolbelt.rdstation.com.br virado para o APISIX do rd-devexp-prd-01** (`tf-projects#13479`, apply 18:50 UTC de 08/12), com paridade NGINX x ALB 84/84 do IP liberado e 84/84 do bloqueado antes do apply, e testes ok depois. **Primeira coisa ao retomar:** confirmar tráfego real dos IPs da allowlist chegando no APISIX e o NGINX sem requisições do host. Rollback `#13780` aprovado e não usado. Os outros hosts do lote 2 seguem não virados. Detalhe na memória `project_devexp_lote2_freezing`.
+- **APISIX instalado no rd-middleware-prd-01 (PLATENG-6252, Done)** para o Lincoln Coutinho (`rdm-middleware`). ILB `10.53.2.100` com `*.production.rdops.systems` e `*.rdops.systems` ACTIVE; cert-manager destravado (`tf-projects#13799`). Falta o time do Lincoln: `ingressEnabled: true`, ExternalSecrets do app e do KEDA, apply do `#13793` (pull de imagem, aprovado só com `reader`) e o PR do DNS para `10.53.2.100`; eu valido o `-gw` antes. Detalhe na memória `project_apisix_install_middleware`.
+- **Permissões dos clusters no registry do rd-devops:** a doc de criação de cluster do Oráculo ensina `storage.admin` (era GCR) e os clusters recentes ganharam `artifactregistry.admin` no projeto inteiro. O Michel vai levar à daily (revisar a doc e os clusters). Memória `project_permissao_registry_rd_devops`.
+- **Ainda vale abaixo:** o freezing de 25 a 30/11 já passou; o log de acesso do NGINX do rd-devexp-prd-01 continua ligado (desligar só com o ok do Michel).
+
+## ATUALIZAÇÃO, 2026-11-25 (freezing de 25 a 30/11; lote 2 do rd-devexp-prd-01 pronto, nada virado)
+
+**Freezing de 25/11 a 30/11/2026.** Nenhuma aprovação nem apply antes de 01/12/2026. Detalhe nas memórias `project_devexp_lote2_freezing`, `project_devexp_gw_prd`, `project_incident_io_gw_prd` e `project_oraculo_metrics_extractor_gw_prd`.
+
+**Viradas feitas em 24/11 (todas validadas depois do apply):** spin-cli (`tf-projects#13189`, 08:30 UTC), Spinnaker Deck e Gate (`#13204`, 08:56 UTC), backstage com 6 Ingress (`#13406`, 09:18 UTC), oraculo-metrics-extractor (`#13440`, 22:38 UTC) e incident-io-ruby-client (`#13439`, 23:05 UTC). Os 3xx em massa do incident-io são 304 por ETag, normais. Rollbacks preparados e não usados, a fechar sem merge quando o Michel pedir: `#13190`, `#13205`, `#13407`, `#13441`, `#13442`. Oferta em aberto: tirar o rodapé "Generated with Claude Code" do `#13407`.
+
+**Lote 2 do rd-devexp-prd-01 (cards PLATENG-5911 a 5916, em To Review com flag Impediment por causa do freezing):** dependency-track, rocknrollout2, devlake, front-hub-internal (ILB), troublemakerbot e toolbelt. Paridade, origem (chart/pipeline), PRs de virada, GMUDs e cards prontos; aviso do freezing na descrição dos 11 PRs. Página de retomada com tudo: https://claude.ai/artifact/G4ZVMUY9XKLzxGoPtJGNq6.
+- Retomar pelo PR de preparação `tf-projects#13476` (põe os 5 hosts externos na lista do APISIX do devexp nos URL maps HTTPS e da porta 80; não muda tráfego). Depois: paridade pelo ALB, abrir os 5 rollbacks contra a master (diffs prontos), decisões e GMUDs, virar um host por vez.
+- Viradas: dependency-track `#13478`, rocknrollout2 `#13480` (precisa de `atlantis approve_policies`), devlake `#13481`, front-hub `#13483` (rollback `#13484` já aberto), troublemakerbot `#13477`, toolbelt `#13479`. Outros: `rd-helm#378`, `rocknrollout2#79` (CI de teste falhou), `helm#969`.
+- Decisões do Michel: devlake fica ou sai (perguntar ao Thalles Daniel), -gw pela pipeline ou manual, teste do front-hub de dentro do Kong de produção, 402 bytes do `msie_padding` no chart rails e na global rule de block-cidrs, dono e data das GMUDs.
+
+**Arquivos da sessão de 24 e 25/11:** cópia dos arquivos pequenos (PRs, diffs de rollback, backups de PluginConfig, plans, saídas de paridade, scripts do Jira) em `output/sessao-20261125/`. Os logs brutos (vários GB) e os worktrees ficaram só no scratchpad em `/tmp` e se perdem com a sessão. Casos de paridade em `paridade/casos/` (não commitados).
+
+**Coletas em segundo plano que param com a sessão:** log de acesso do NGINX do devexp, do Atlantis, do spin-cli e do Spinnaker (rd-devops). **O log de acesso do NGINX do rd-devexp-prd-01 continua ligado** (`disable-access-log: false` no ConfigMap `ingress-nginx/nginx-ingress-nginx-controller`, conferido em 25/11); o patch para desligar está em `output/sessao-20261125/devexp/accesslog/patch-reverter.json`. Desligar só com o ok do Michel (o lote 2 ainda usa o inventário de clientes).
+
+## ATUALIZAÇÃO, 2026-10-20 (ALB e ILB de produção no ar, levantamento do Cloud Armor feito)
 
 **Feito em 20/10:**
 - **ALB externo de produção no ar** (`tf-projects#12818` aplicado): `gateway-production.ext.rdops.systems` → `8.232.21.247` (`tf-projects#12850`), certificados ACTIVE, keepalive 75 s aplicado (personificando a SA `78998512203-compute@`), testes de TLS, 308 e chegada no APISIX do rd-devops ok. Detalhe na seção de 19/10 abaixo. Card `PLATENG-5515` comentado; o Michel fecha.
